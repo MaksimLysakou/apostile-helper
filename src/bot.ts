@@ -203,12 +203,14 @@ bot.action(/^abtoggle$/, async (ctx) => {
   );
 });
 
-bot.on(message("text"), async (ctx) => {
+bot.on(message("text"), async (ctx, next) => {
   const chatId = ctx.chat.id;
   const state = wizards.get(chatId);
-  if (!state) return; // not in a wizard — ignore plain text
-
   const text = ctx.message.text.trim();
+
+  // Commands and any text outside the wizard must fall through to the
+  // command/hears handlers — otherwise this handler swallows the update.
+  if (!state || text.startsWith("/")) return next();
 
   switch (state.step) {
     case "surname":
