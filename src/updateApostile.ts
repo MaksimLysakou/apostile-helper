@@ -1,7 +1,8 @@
 import puppeteer from "puppeteer";
 import { connectToMongo } from "./dbInit";
-import { notifyChatsWithNewSlot } from "./bot";
+import { notifyChatsWithNewSlot, notifyChat } from "./bot";
 import { slots } from "./mongoInit";
+import { findAndBook, markBooked, type Applicant } from "./applicants";
 
 type Slot = {
   id: string;
@@ -95,4 +96,39 @@ export const updateApostileInfo = async (days: number = 10) => {
   }
 
   await browser.close();
+
+  await runAutoBookings(days);
+};
+
+// Attempts to auto-book for every applicant who opted in and isn't booked yet.
+export const runAutoBookings = async (days: number) => {
+  const { applicants } = await connectToMongo();
+  const list = (await applicants
+    .find({ autoBook: true, booked: { $ne: true } })
+    .toArray()) as unknown as Applicant[];
+
+  for (const applicant of list) {
+    try {
+      const outcome = await findAndBook(applicant, days);
+      if (outcome.ok) {
+        await markBooked(applicant.chatId, outcome.info);
+        await notifyChat(
+          applicant.chatId,
+          `✅ Автозапись оформлена: ${outcome.info}`
+        );
+      } else if (outcome.fatal) {
+        // Bad data — disable to stop retrying and ask the user to fix it.
+        await applicants.updateOne(
+          { chatId: applicant.chatId },
+          { $set: { autoBook: false } }
+        );
+        await notifyChat(
+          applicant.chatId,
+          `⚠️ Автозапись отключена: ${outcome.message}\nПроверьте данные: /register`
+        );
+      }
+    } catch (error) {
+      console.error(`Auto-booking failed for chat ${applicant.chatId}:`, error);
+    }
+  }
 };

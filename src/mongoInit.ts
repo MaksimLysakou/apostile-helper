@@ -8,6 +8,7 @@ let db: Db;
 let chats: Collection;
 let slots: Collection;
 let meta: Collection;
+let applicants: Collection;
 
 export const connectToMongo = async () => {
   if (!client) {
@@ -17,8 +18,10 @@ export const connectToMongo = async () => {
     chats = db.collection("chats");
     slots = db.collection("slots");
     meta = db.collection("meta");
+    applicants = db.collection("applicants");
+    await applicants.createIndex({ chatId: 1 }, { unique: true });
   }
-  return { db, chats, slots, meta };
+  return { db, chats, slots, meta, applicants };
 };
 
-export { client, db, chats, slots, meta };
+export { client, db, chats, slots, meta, applicants };
