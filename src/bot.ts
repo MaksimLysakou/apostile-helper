@@ -52,10 +52,21 @@ type WizardState = {
 
 const wizards = new Map<number, WizardState>();
 
+// The /visits/docs API returns names keyed by lowercase lang codes ("ru"/"be").
+const docTypeName = (dt?: DocType): string => {
+  const names = dt?.names || {};
+  return (
+    names.ru ||
+    names.be ||
+    Object.values(names)[0] ||
+    `Тип ${dt?.id ?? "?"}`
+  );
+};
+
 const docTypeKeyboard = (docTypes: DocType[]) =>
   Markup.inlineKeyboard(
     docTypes.map((dt) => [
-      Markup.button.callback(dt.names[LANG] || dt.names.RU, `doc:${dt.id}`),
+      Markup.button.callback(docTypeName(dt), `doc:${dt.id}`),
     ])
   );
 
@@ -132,9 +143,7 @@ bot.action(/^doc:(\d+)$/, async (ctx) => {
   const docType = Number(ctx.match[1]);
   const docType_ = state.docTypes.find((d) => d.id === docType);
   state.pendingDoc = { docType };
-  await ctx.editMessageText(
-    `Тип документа: ${docType_?.names[LANG] || docType}`
-  );
+  await ctx.editMessageText(`Тип документа: ${docTypeName(docType_)}`);
 
   if (docType === DOC_TYPE_REQUIRING_NAME) {
     state.step = "docName";
@@ -373,6 +382,11 @@ bot.hears("/help", (ctx) =>
     ].join("\n")
   )
 );
+
+// Never let an error in one handler crash the whole process.
+bot.catch((err, ctx) => {
+  console.error(`Telegraf error (update ${ctx.updateType}):`, err);
+});
 
 bot.launch();
 
